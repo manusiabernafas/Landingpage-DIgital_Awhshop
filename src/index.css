@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-void: #09090b;
+    --bg-surface: #18181b;
+    --accent-lime: #d4ff33;
+    --accent-purple-top: #7c3aed;
+    --accent-purple-bottom: #5b21b6;
+    --border-grid: rgba(255, 255, 255, 0.25);
+  }
+
+  html,
+  body {
+    background-color: #09090b;
+    color: #ffffff;
+    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  }
+}
+
+.font-archivo {
+  font-family: 'Archivo Black', sans-serif;
+}
+
+.font-caveat {
+  font-family: 'Caveat', cursive;
+}
+
+.font-space {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.text-outline-white {
+  color: transparent;
+  -webkit-text-stroke: 1.5px #ffffff;
+}
+
+.text-outline-lime {
+  color: transparent;
+  -webkit-text-stroke: 1.5px #d4ff33;
+}
+
+.bg-purple-stage {
+  background: linear-gradient(180deg, #7c3aed 0%, #5b21b6 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Cyber-Y2K brutalist scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #d4ff33;
+}
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 22s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+}

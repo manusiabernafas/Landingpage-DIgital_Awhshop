@@ -1,0 +1,6 @@
+{
+  "name": "AWSHOPEDIA CMS STUDIO",
+  "description": "Cyber-Y2K & Acid-Brutalist CMS Studio for managing Awshopedia digital products, advertising services, premium apps, coffee vouchers, 360° turntable traits, and incoming orders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
