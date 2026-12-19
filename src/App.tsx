@@ -206,7 +206,13 @@ export default function App() {
       {/* TOP ARCHITECTURAL BAR */}
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 border-b border-white/25 bg-[#09090B] px-4 py-3 lg:px-6">
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
+          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+            <img
+              src="/src/assets/images/awshopedia_logo_1797702346293.jpg"
+              alt="Awshopedia Logo"
+              referrerPolicy="no-referrer"
+              className="h-7 w-7 border border-[#D4FF33]/70 object-cover"
+            />
             <span className="font-archivo text-base tracking-tight text-white uppercase sm:text-lg">
               AWSHOPEDIA CMS
             </span>

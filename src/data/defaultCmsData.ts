@@ -290,7 +290,10 @@ export const DEFAULT_ORDERS: OrderRecord[] = [
 ];
 
 export const DEFAULT_BACKEND_CONFIG: BackendConfig = {
-  provider: 'localStorage',
+  provider: 'sqlite',
+  sqlite: {
+    apiBaseUrl: '',
+  },
   sheets: {
     baseUrl: '',
     cmsSheetName: 'cms_config',

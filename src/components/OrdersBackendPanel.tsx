@@ -20,6 +20,7 @@ import type {
 } from '../types/cms';
 import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
+  SQLITE_SCHEMA_SQL,
   SUPABASE_SQL_SCHEMA,
   testBackendConnection,
 } from '../services/cmsBackend.js';
@@ -335,13 +336,14 @@ export const OrdersBackendPanel: React.FC<OrdersBackendPanelProps> = ({
             <h3 className="mb-2.5 font-archivo text-xs tracking-wider text-white uppercase">
               PILIH PROVIDER PERSISTENCE AKTIF
             </h3>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {(
                 [
-                  { id: 'localStorage', label: 'LocalStorage Engine', desc: 'Default Aktif · Instan' },
-                  { id: 'sheets', label: 'Google Sheets API', desc: 'Apps Script Web App' },
+                  { id: 'sqlite', label: 'SQLite Database', desc: 'File data/awshopedia.db' },
+                  { id: 'localStorage', label: 'LocalStorage', desc: 'Browser Offline Engine' },
+                  { id: 'sheets', label: 'Google Sheets', desc: 'Apps Script Web App' },
                   { id: 'supabase', label: 'Supabase REST', desc: 'Postgres via /rest/v1' },
-                  { id: 'firebase', label: 'Firebase Firestore', desc: 'Firestore REST Adapter' },
+                  { id: 'firebase', label: 'Firebase', desc: 'Firestore REST Adapter' },
                 ] as const
               ).map((p) => (
                 <button
@@ -361,11 +363,72 @@ export const OrdersBackendPanel: React.FC<OrdersBackendPanelProps> = ({
             </div>
           </div>
 
+          {/* SQLite Panel */}
+          {backendConfig.provider === 'sqlite' && (
+            <div className="space-y-4 border border-white/25 bg-[#18181B] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-archivo text-xs text-white uppercase">
+                  SQLITE DATABASE ENGINE (NODE:SQLITE)
+                </h4>
+                <span className="font-mono text-[11px] text-[#D4FF33]">data/awshopedia.db</span>
+              </div>
+              <p className="text-xs leading-relaxed text-zinc-300">
+                Terhubung langsung ke backend Express + SQLite bawaan Node.js 22+ (<code className="text-zinc-100">server.ts</code>). Seluruh perubahan hero, katalog voucher kopi, traits, dan pesanan tersimpan permanen di file database lokal <code className="text-[#D4FF33]">data/awshopedia.db</code>. Bila server SQLite tidak aktif, aplikasi otomatis fallback ke LocalStorage.
+              </p>
+
+              <div>
+                <label className="mb-1 block text-xs text-zinc-300">
+                  API Base URL (kosongkan untuk same-origin <code className="text-zinc-400">/api/*</code>)
+                </label>
+                <input
+                  type="text"
+                  value={backendConfig.sqlite?.apiBaseUrl || ''}
+                  onChange={(e) =>
+                    onSaveBackendConfig({
+                      ...backendConfig,
+                      sqlite: { apiBaseUrl: e.target.value },
+                    })
+                  }
+                  placeholder="Kosong = otomatis pakai /api/* di port 3000"
+                  className="w-full border border-white/25 bg-[#09090B] px-3 py-2 text-xs text-white focus:border-[#D4FF33] focus:outline-none"
+                />
+              </div>
+
+              <div className="border border-white/20 bg-[#09090B] p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#D4FF33]">
+                    Skema SQLite (database/schema.sql)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyText('sqlite', SQLITE_SCHEMA_SQL)}
+                    className="flex items-center gap-1 border border-white/25 px-2 py-1 text-[11px] text-white hover:border-[#D4FF33]"
+                  >
+                    {copiedSnippet === 'sqlite' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedSnippet === 'sqlite' ? 'Copied' : 'Copy SQL'}</span>
+                  </button>
+                </div>
+                <pre className="max-h-44 overflow-auto font-mono text-[11px] text-zinc-300">
+                  {SQLITE_SCHEMA_SQL}
+                </pre>
+              </div>
+
+              <button
+                type="button"
+                onClick={onResetDefaults}
+                className="flex items-center gap-2 border border-[#FB7185] bg-[#09090B] px-4 py-2 text-xs font-semibold text-[#FB7185] hover:bg-[#FB7185] hover:text-[#09090B]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Seed / Reset SQLite Default</span>
+              </button>
+            </div>
+          )}
+
           {/* LocalStorage Panel */}
           {backendConfig.provider === 'localStorage' && (
             <div className="border border-white/25 bg-[#18181B] p-4 space-y-3">
               <h4 className="font-archivo text-xs text-white uppercase">
-                LOCALSTORAGE ENGINE (DEFAULT AKTIF)
+                LOCALSTORAGE ENGINE (OFFLINE FALLBACK)
               </h4>
               <p className="text-xs leading-relaxed text-zinc-300">
                 Seluruh konten hero, katalog voucher kopi, traits turntable, dan orders tersimpan otomatis di browser Anda. Gunakan Export/Import JSON di top bar untuk backup lintas perangkat, atau reset ke data awal Awshopedia di bawah ini.

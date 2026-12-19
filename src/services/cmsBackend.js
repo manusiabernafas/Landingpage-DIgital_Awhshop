@@ -62,6 +62,7 @@ export function loadBackendConfig() {
     return {
       ...cloneData(DEFAULT_BACKEND_CONFIG),
       ...parsed,
+      sqlite: { ...DEFAULT_BACKEND_CONFIG.sqlite, ...(parsed.sqlite || {}) },
       sheets: { ...DEFAULT_BACKEND_CONFIG.sheets, ...(parsed.sheets || {}) },
       supabase: { ...DEFAULT_BACKEND_CONFIG.supabase, ...(parsed.supabase || {}) },
       firebase: { ...DEFAULT_BACKEND_CONFIG.firebase, ...(parsed.firebase || {}) },
@@ -78,6 +79,89 @@ export function saveBackendConfig(config) {
     // Ignore storage errors
   }
   return config;
+}
+
+// ============================================================================
+// 1B. SQLITE DATABASE REST ADAPTER (/api/* backed by Node 22 node:sqlite)
+// ============================================================================
+
+function getSqliteBaseUrl(sqliteConfig) {
+  const custom = sqliteConfig?.apiBaseUrl?.trim() || '';
+  return custom ? custom.replace(/\/$/, '') : '';
+}
+
+export async function fetchSqliteHealth(sqliteConfig) {
+  try {
+    const base = getSqliteBaseUrl(sqliteConfig);
+    const res = await fetch(`${base}/api/health`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`SQLite API HTTP ${res.status}`);
+    const json = await res.json();
+    return { ok: true, data: json };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'SQLite API unreachable',
+      data: null,
+    };
+  }
+}
+
+async function fetchSqliteCms(sqliteConfig) {
+  try {
+    const base = getSqliteBaseUrl(sqliteConfig);
+    const res = await fetch(`${base}/api/cms`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`SQLite GET /api/cms HTTP ${res.status}`);
+    const json = await res.json();
+    return { ok: true, data: json };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'SQLite CMS load failed',
+      data: null,
+    };
+  }
+}
+
+async function saveSqliteCms(sqliteConfig, cmsData) {
+  try {
+    const base = getSqliteBaseUrl(sqliteConfig);
+    const res = await fetch(`${base}/api/cms`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmsData),
+    });
+    if (!res.ok) throw new Error(`SQLite PUT /api/cms HTTP ${res.status}`);
+    const json = await res.json();
+    return { ok: true, data: json };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'SQLite CMS save failed',
+      data: null,
+    };
+  }
+}
+
+async function fetchSqliteOrders(sqliteConfig) {
+  try {
+    const base = getSqliteBaseUrl(sqliteConfig);
+    const res = await fetch(`${base}/api/orders`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`SQLite GET /api/orders HTTP ${res.status}`);
+    const json = await res.json();
+    return { ok: true, data: json };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : 'SQLite orders load failed',
+      data: null,
+    };
+  }
 }
 
 // ============================================================================
@@ -432,8 +516,29 @@ async function fetchFirestoreOrders(firebaseConfig) {
 // ============================================================================
 
 export async function loadCmsData(config = loadBackendConfig()) {
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
   const now = new Date().toISOString();
+
+  if (provider === 'sqlite') {
+    const res = await fetchSqliteCms(config.sqlite);
+    if (res.ok && res.data && res.data.hero) {
+      setLocalCmsData(res.data);
+      return {
+        data: res.data,
+        providerUsed: 'sqlite',
+        fallbackUsed: false,
+        message: 'Loaded CMS state from SQLite (data/awshopedia.db).',
+        syncedAt: now,
+      };
+    }
+    return {
+      data: getLocalCmsData(),
+      providerUsed: 'localStorage',
+      fallbackUsed: true,
+      message: res.reason || 'SQLite unavailable, using LocalStorage fallback.',
+      syncedAt: now,
+    };
+  }
 
   if (provider === 'sheets') {
     const res = await fetchFromSheets(config.sheets?.baseUrl, config.sheets?.cmsSheetName || 'cms_config');
@@ -508,12 +613,25 @@ export async function loadCmsData(config = loadBackendConfig()) {
 }
 
 export async function saveCmsData(cmsData, config = loadBackendConfig()) {
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
   const payload = {
     ...cmsData,
     updatedAt: new Date().toISOString(),
   };
   setLocalCmsData(payload);
+
+  if (provider === 'sqlite') {
+    const res = await saveSqliteCms(config.sqlite, payload);
+    return {
+      data: res.ok && res.data ? res.data : payload,
+      providerUsed: res.ok ? 'sqlite' : 'localStorage',
+      fallbackUsed: !res.ok,
+      message: res.ok
+        ? 'Synced CMS state to SQLite (data/awshopedia.db).'
+        : res.reason || 'SQLite save fallback to LocalStorage.',
+      syncedAt: payload.updatedAt,
+    };
+  }
 
   if (provider === 'sheets') {
     const res = await postToSheets(config.sheets?.baseUrl, {
@@ -562,8 +680,29 @@ export async function saveCmsData(cmsData, config = loadBackendConfig()) {
 }
 
 export async function fetchOrders(config = loadBackendConfig()) {
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
   const now = new Date().toISOString();
+
+  if (provider === 'sqlite') {
+    const res = await fetchSqliteOrders(config.sqlite);
+    if (res.ok && Array.isArray(res.data)) {
+      setLocalOrders(res.data);
+      return {
+        data: res.data,
+        providerUsed: 'sqlite',
+        fallbackUsed: false,
+        message: 'Fetched orders from SQLite (data/awshopedia.db).',
+        syncedAt: now,
+      };
+    }
+    return {
+      data: getLocalOrders(),
+      providerUsed: 'localStorage',
+      fallbackUsed: true,
+      message: res.reason || 'SQLite orders fallback to LocalStorage.',
+      syncedAt: now,
+    };
+  }
 
   if (provider === 'sheets') {
     const res = await fetchFromSheets(config.sheets?.baseUrl, config.sheets?.ordersSheetName || 'orders');
@@ -658,7 +797,36 @@ export async function createOrder(orderInput, config = loadBackendConfig()) {
   const nextOrders = [newOrder, ...existing];
   setLocalOrders(nextOrders);
 
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
+  if (provider === 'sqlite') {
+    try {
+      const base = getSqliteBaseUrl(config.sqlite);
+      const res = await fetch(`${base}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newOrder),
+      });
+      if (!res.ok) throw new Error(`SQLite POST /api/orders HTTP ${res.status}`);
+      const rows = await res.json();
+      setLocalOrders(rows);
+      return {
+        data: rows,
+        providerUsed: 'sqlite',
+        fallbackUsed: false,
+        message: `Order ${newOrder.id} disimpan ke SQLite.`,
+        syncedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      return {
+        data: nextOrders,
+        providerUsed: 'localStorage',
+        fallbackUsed: true,
+        message: err instanceof Error ? err.message : 'SQLite createOrder fallback',
+        syncedAt: new Date().toISOString(),
+      };
+    }
+  }
+
   if (provider === 'sheets') {
     const res = await postToSheets(config.sheets?.baseUrl, {
       action: 'createOrder',
@@ -739,7 +907,36 @@ export async function updateOrderStatus(orderId, status, config = loadBackendCon
   const nextOrders = existing.map((o) => (o.id === orderId ? { ...o, status } : o));
   setLocalOrders(nextOrders);
 
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
+  if (provider === 'sqlite') {
+    try {
+      const base = getSqliteBaseUrl(config.sqlite);
+      const res = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) throw new Error(`SQLite PATCH HTTP ${res.status}`);
+      const rows = await res.json();
+      setLocalOrders(rows);
+      return {
+        data: rows,
+        providerUsed: 'sqlite',
+        fallbackUsed: false,
+        message: `Order ${orderId} diubah ke ${status} di SQLite.`,
+        syncedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      return {
+        data: nextOrders,
+        providerUsed: 'localStorage',
+        fallbackUsed: true,
+        message: err instanceof Error ? err.message : 'SQLite update fallback',
+        syncedAt: new Date().toISOString(),
+      };
+    }
+  }
+
   if (provider === 'sheets') {
     const res = await postToSheets(config.sheets?.baseUrl, {
       action: 'updateOrderStatus',
@@ -811,7 +1008,34 @@ export async function deleteOrder(orderId, config = loadBackendConfig()) {
   const nextOrders = existing.filter((o) => o.id !== orderId);
   setLocalOrders(nextOrders);
 
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
+  if (provider === 'sqlite') {
+    try {
+      const base = getSqliteBaseUrl(config.sqlite);
+      const res = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error(`SQLite DELETE HTTP ${res.status}`);
+      const rows = await res.json();
+      setLocalOrders(rows);
+      return {
+        data: rows,
+        providerUsed: 'sqlite',
+        fallbackUsed: false,
+        message: `Order ${orderId} dihapus dari SQLite.`,
+        syncedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      return {
+        data: nextOrders,
+        providerUsed: 'localStorage',
+        fallbackUsed: true,
+        message: err instanceof Error ? err.message : 'SQLite delete fallback',
+        syncedAt: new Date().toISOString(),
+      };
+    }
+  }
+
   if (provider === 'sheets') {
     await postToSheets(config.sheets?.baseUrl, {
       action: 'deleteOrder',
@@ -830,6 +1054,28 @@ export async function deleteOrder(orderId, config = loadBackendConfig()) {
 }
 
 export async function resetDefaultCmsData(config = loadBackendConfig()) {
+  if ((config?.provider || 'sqlite') === 'sqlite') {
+    try {
+      const base = getSqliteBaseUrl(config.sqlite);
+      const res = await fetch(`${base}/api/reset`, { method: 'POST' });
+      if (res.ok) {
+        const json = await res.json();
+        setLocalCmsData(json.cms);
+        setLocalOrders(json.orders);
+        return {
+          cms: json.cms,
+          orders: json.orders,
+          data: json.cms,
+          providerUsed: 'sqlite',
+          fallbackUsed: false,
+          message: 'SQLite database di-reset ke data default Awshopedia.',
+          syncedAt: new Date().toISOString(),
+        };
+      }
+    } catch {
+      // Fallback to localStorage reset below
+    }
+  }
   const freshCms = cloneData({ ...DEFAULT_CMS_DATA, updatedAt: new Date().toISOString() });
   const freshOrders = cloneData(DEFAULT_ORDERS);
   setLocalCmsData(freshCms);
@@ -843,7 +1089,17 @@ export async function resetDefaultCmsData(config = loadBackendConfig()) {
 }
 
 export async function testBackendConnection(config) {
-  const provider = config?.provider || 'localStorage';
+  const provider = config?.provider || 'sqlite';
+  if (provider === 'sqlite') {
+    const res = await fetchSqliteHealth(config.sqlite);
+    return res.ok
+      ? {
+          ok: true,
+          message: `SQLite OK (${res.data.databaseFile} · ${res.data.catalogCount} items · ${res.data.ordersCount} orders)`,
+          health: res.data,
+        }
+      : { ok: false, message: res.reason || 'SQLite backend tidak terjangkau.' };
+  }
   if (provider === 'localStorage') {
     return { ok: true, message: 'LocalStorage Engine ready in browser.' };
   }
@@ -967,4 +1223,46 @@ create table if not exists public.orders (
   created_at timestamptz default now(),
   status text default 'NEW',
   source text default 'Live Preview'
+);`;
+
+export const SQLITE_SCHEMA_SQL = `-- File: database/schema.sql (SQLite DB otomatis di data/awshopedia.db)
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS cms_config (
+  id          TEXT PRIMARY KEY,
+  hero_json   TEXT NOT NULL,
+  traits_json TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS catalog_items (
+  id             TEXT PRIMARY KEY,
+  title          TEXT NOT NULL,
+  category       TEXT NOT NULL,
+  brand          TEXT NOT NULL,
+  price          INTEGER NOT NULL,
+  original_price INTEGER,
+  description    TEXT NOT NULL DEFAULT '',
+  stock          INTEGER NOT NULL DEFAULT 0,
+  active         INTEGER NOT NULL DEFAULT 1,
+  stage_color    TEXT NOT NULL DEFAULT '#A3E635',
+  code_tag       TEXT NOT NULL DEFAULT 'ITEM',
+  sort_order     INTEGER NOT NULL DEFAULT 0,
+  updated_at     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id            TEXT PRIMARY KEY,
+  customer_name TEXT NOT NULL,
+  contact       TEXT NOT NULL,
+  item_id       TEXT NOT NULL DEFAULT 'custom',
+  item_title    TEXT NOT NULL,
+  category      TEXT NOT NULL DEFAULT 'Digital Product',
+  quantity      INTEGER NOT NULL DEFAULT 1,
+  total_amount  INTEGER NOT NULL DEFAULT 0,
+  notes         TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'NEW',
+  source        TEXT NOT NULL DEFAULT 'Live Preview'
 );`;

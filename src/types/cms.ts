@@ -8,7 +8,7 @@ export type StageColor = '#A3E635' | '#D97706' | '#E879F9' | '#FB7185';
 
 export type OrderStatus = 'NEW' | 'PROCESSING' | 'DONE';
 
-export type BackendProvider = 'localStorage' | 'sheets' | 'supabase' | 'firebase';
+export type BackendProvider = 'localStorage' | 'sqlite' | 'sheets' | 'supabase' | 'firebase';
 
 export interface HeroLine {
   text: string;
@@ -95,8 +95,13 @@ export interface FirebaseConfig {
   appId: string;
 }
 
+export interface SqliteConfig {
+  apiBaseUrl: string;
+}
+
 export interface BackendConfig {
   provider: BackendProvider;
+  sqlite: SqliteConfig;
   sheets: SheetsConfig;
   supabase: SupabaseConfig;
   firebase: FirebaseConfig;
